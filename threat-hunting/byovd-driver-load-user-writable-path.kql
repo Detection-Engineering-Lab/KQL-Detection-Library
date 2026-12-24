@@ -1,0 +1,18 @@
+// Title:        Kernel driver loaded from a user-writable path
+// MITRE:        T1068 Exploitation for Privilege Escalation; T1543.003 Windows Service
+// Hypothesis:   Legitimate drivers load from system locations. A driver loaded from a user profile, ProgramData or Temp is a strong BYOVD indicator.
+// Data source:  DeviceEvents, ActionType == DriverLoad (Defender XDR / Sentinel)
+// Known FPs:    Some vendor installers and diagnostic tools load drivers from temporary paths.
+// Tuning:       Allow-list by SHA256 or signer; review AdditionalFields for signature details; join with the vulnerable-driver hash query.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+DeviceEvents
+| where Timestamp > ago(lookback)
+| where ActionType == "DriverLoad"
+| where FolderPath has_any (@"\Users\", @"\ProgramData\", @"\Temp\", @"\Downloads\", @"\AppData\")
+| project Timestamp, DeviceName, FileName, FolderPath, SHA256,
+          InitiatingProcessFileName, InitiatingProcessCommandLine, AdditionalFields
+| order by Timestamp desc

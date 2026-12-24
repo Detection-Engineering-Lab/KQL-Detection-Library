@@ -1,0 +1,19 @@
+// Title:        Renamed LOLBins (original filename mismatch)
+// MITRE:        T1036.003 Masquerading: Rename System Utilities
+// Hypothesis:   Attackers rename built-in binaries to evade name-based detections, but the original filename in the PE metadata does not change.
+// Data source:  DeviceProcessEvents (Defender XDR / Sentinel)
+// Known FPs:    Legitimate software that bundles or copies system utilities under another name; some packaged installers.
+// Tuning:       Allow-list by SHA256 or signer for known software; extend the binary list as needed.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+let monitoredBinaries = dynamic(["certutil.exe", "rundll32.exe", "regsvr32.exe", "mshta.exe", "wmic.exe", "msbuild.exe", "cmstp.exe", "bitsadmin.exe"]);
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where ProcessVersionInfoOriginalFileName in~ (monitoredBinaries)
+| where FileName !~ ProcessVersionInfoOriginalFileName
+| project Timestamp, DeviceName, AccountName, FileName, ProcessVersionInfoOriginalFileName,
+          FolderPath, ProcessCommandLine, SHA256
+| order by Timestamp desc

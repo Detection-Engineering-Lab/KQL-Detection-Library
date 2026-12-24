@@ -1,0 +1,19 @@
+// Title:        Regsvr32, mshta and rundll32 loading remote or inline scripts
+// MITRE:        T1218.005 Mshta; T1218.010 Regsvr32; T1218.011 Rundll32
+// Hypothesis:   Proxy-execution binaries are used to fetch and run remote scriptlets or inline script content, bypassing application control.
+// Data source:  DeviceProcessEvents (Defender XDR / Sentinel)
+// Known FPs:    Rare. Legacy installers or HTA-based internal tools.
+// Tuning:       Allow-list known internal HTA applications by path or hash. Hits with external URLs deserve immediate review.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where (FileName =~ "regsvr32.exe" and (ProcessCommandLine has "scrobj.dll" or ProcessCommandLine matches regex @"(?i)/i:\s*https?://"))
+    or (FileName =~ "mshta.exe" and ProcessCommandLine matches regex @"(?i)(https?://|javascript:|vbscript:)")
+    or (FileName =~ "rundll32.exe" and ProcessCommandLine matches regex @"(?i)(javascript:|vbscript:|https?://)")
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine,
+          InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256
+| order by Timestamp desc

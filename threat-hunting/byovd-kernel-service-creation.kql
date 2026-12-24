@@ -1,0 +1,19 @@
+// Title:        Kernel driver service created with sc.exe
+// MITRE:        T1543.003 Create or Modify System Process: Windows Service; T1068 Exploitation for Privilege Escalation
+// Hypothesis:   Loading a driver requires a kernel service. Attackers frequently create one with sc.exe before loading a vulnerable driver.
+// Data source:  DeviceProcessEvents (Defender XDR / Sentinel)
+// Known FPs:    Driver installers and some endpoint or virtualization software.
+// Tuning:       Exclude known installer parent processes and service names; focus on binPath values pointing to user-writable folders.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where FileName =~ "sc.exe"
+| where ProcessCommandLine has "create"
+| where ProcessCommandLine matches regex @"(?i)type=\s*kernel"
+| project Timestamp, DeviceName, AccountName, ProcessCommandLine,
+          InitiatingProcessFileName, InitiatingProcessCommandLine
+| order by Timestamp desc

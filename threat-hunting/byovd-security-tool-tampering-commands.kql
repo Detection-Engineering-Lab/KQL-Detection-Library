@@ -1,0 +1,21 @@
+// Title:        Commands that disable or exclude security tooling
+// MITRE:        T1562.001 Impair Defenses: Disable or Modify Tools
+// Hypothesis:   After gaining kernel access, BYOVD operators disable security tools. Command-line tampering is a common precursor or companion.
+// Data source:  DeviceProcessEvents (Defender XDR / Sentinel)
+// Known FPs:    Admins adding legitimate exclusions; troubleshooting by IT staff.
+// Tuning:       Exclude change-managed admin accounts; investigate any exclusion pointing to user-writable folders. Pair with Tamper Protection alerts.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where (ProcessCommandLine has_any ("Set-MpPreference", "Add-MpPreference")
+        and ProcessCommandLine has_any ("DisableRealtimeMonitoring", "DisableBehaviorMonitoring", "DisableIOAVProtection", "ExclusionPath", "ExclusionProcess", "ExclusionExtension"))
+    or (FileName in~ ("sc.exe", "net.exe", "net1.exe")
+        and ProcessCommandLine has_any ("WinDefend", "Sense", "WdFilter", "WdNisSvc", "SentinelAgent", "CSFalconService")
+        and ProcessCommandLine has_any ("stop", "delete", "disabled"))
+| project Timestamp, DeviceName, AccountName, ProcessCommandLine,
+          InitiatingProcessFileName, InitiatingProcessCommandLine
+| order by Timestamp desc

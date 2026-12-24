@@ -1,0 +1,18 @@
+// Title:        LSASS memory dump via comsvcs.dll or procdump
+// MITRE:        T1003.001 OS Credential Dumping: LSASS Memory
+// Hypothesis:   Attackers dump LSASS memory using signed or built-in tooling to extract credentials without custom malware.
+// Data source:  DeviceProcessEvents (Defender XDR / Sentinel)
+// Known FPs:    Authorized red-team or IR activity; crash-dump collection by support staff using procdump.
+// Tuning:       Exclude approved security tooling and named admin accounts. This should be low-noise; treat hits as high priority.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where (FileName =~ "rundll32.exe" and ProcessCommandLine has "comsvcs" and ProcessCommandLine has_any ("MiniDump", "#24", "#-24"))
+    or (FileName in~ ("procdump.exe", "procdump64.exe") and ProcessCommandLine has "lsass")
+| project Timestamp, DeviceName, AccountName, FileName, ProcessCommandLine,
+          InitiatingProcessFileName, InitiatingProcessCommandLine, SHA256
+| order by Timestamp desc

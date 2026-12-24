@@ -1,0 +1,22 @@
+// Title:        Driver load matching a known vulnerable driver hash (LOLDrivers)
+// MITRE:        T1068 Exploitation for Privilege Escalation
+// Hypothesis:   Known vulnerable drivers have published hashes. A load of one of those hashes is high-confidence BYOVD activity or a vulnerable-driver exposure.
+// Data source:  DeviceEvents (DriverLoad) + Sentinel watchlist 'LOLDrivers'
+// Known FPs:    Legitimate software that ships an old but vulnerable driver version (exposure, not necessarily attack).
+// Tuning:       Refresh the watchlist regularly from loldrivers.io. Treat hits as high priority, then check whether the driver is on the Microsoft vulnerable driver blocklist.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+// Option A - Microsoft Sentinel: create a watchlist named 'LOLDrivers' with SearchKey = SHA256
+// (build it from the community list at loldrivers.io)
+let VulnDriverHashes = _GetWatchlist('LOLDrivers')
+    | project SHA256 = tolower(tostring(SearchKey));
+DeviceEvents
+| where Timestamp > ago(30d)
+| where ActionType == "DriverLoad"
+| where tolower(SHA256) in (VulnDriverHashes)
+| project Timestamp, DeviceName, FileName, FolderPath, SHA256, InitiatingProcessFileName
+
+// Option B - Defender XDR only (no watchlists): replace the first lines with a static list
+// let VulnDriverHashes = dynamic(["<sha256_1>", "<sha256_2>"]);   // PLACEHOLDERS - fill from loldrivers.io

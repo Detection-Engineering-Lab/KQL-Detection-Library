@@ -1,0 +1,18 @@
+// Title:        Office applications spawning script hosts and LOLBins
+// MITRE:        T1566.001 Phishing: Spearphishing Attachment; T1218 System Binary Proxy Execution; T1059 Command and Scripting Interpreter
+// Hypothesis:   Macro or exploit-driven documents launch script hosts or proxy-execution binaries as child processes of Office apps.
+// Data source:  DeviceProcessEvents (Defender XDR / Sentinel)
+// Known FPs:    Legacy macros, finance and reporting automation, Office add-ins that call cmd or PowerShell.
+// Tuning:       Allow-list known internal macro workflows by document path, command line, or user group; raise severity when the child has network activity.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+DeviceProcessEvents
+| where Timestamp > ago(lookback)
+| where InitiatingProcessFileName in~ ("winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe")
+| where FileName in~ ("mshta.exe", "rundll32.exe", "regsvr32.exe", "wscript.exe", "cscript.exe", "powershell.exe", "cmd.exe", "msiexec.exe")
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName,
+          InitiatingProcessCommandLine, FileName, ProcessCommandLine, SHA256
+| order by Timestamp desc

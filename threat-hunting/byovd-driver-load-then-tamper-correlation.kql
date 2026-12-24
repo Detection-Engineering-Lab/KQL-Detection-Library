@@ -1,0 +1,32 @@
+// Title:        Suspicious driver load followed by security-tool tampering (correlation)
+// MITRE:        T1068 Exploitation for Privilege Escalation; T1562.001 Impair Defenses
+// Hypothesis:   A driver loaded from a user-writable path followed within 30 minutes by tampering on the same device is a strong BYOVD pattern, with far fewer false positives than either signal alone.
+// Data source:  DeviceEvents, DeviceProcessEvents (Defender XDR / Sentinel)
+// Known FPs:    Installers that load a temporary driver and an admin changing exclusions in the same window.
+// Tuning:       Adjust the time window; allow-list known driver hashes; add a join on AccountName if your telemetry supports it.
+// Status:       Untested - written from my understanding of the technique, not yet run in a lab
+// Note:         Written for Defender XDR Advanced Hunting (Timestamp). In Sentinel, use TimeGenerated.
+// ---------------------------------------------------------------------------
+
+let lookback = 7d;
+let window = 30m;
+let SuspiciousDrivers = DeviceEvents
+    | where Timestamp > ago(lookback)
+    | where ActionType == "DriverLoad"
+    | where FolderPath has_any (@"\Users\", @"\ProgramData\", @"\Temp\", @"\Downloads\", @"\AppData\")
+    | project DriverTime = Timestamp, DeviceId, DeviceName, DriverFile = FileName, DriverPath = FolderPath, DriverSHA256 = SHA256;
+let TamperSignals = union
+    (DeviceEvents
+        | where Timestamp > ago(lookback)
+        | where ActionType == "TamperingAttempt"
+        | project TamperTime = Timestamp, DeviceId, TamperSource = "TamperingAttempt", Detail = tostring(AdditionalFields)),
+    (DeviceProcessEvents
+        | where Timestamp > ago(lookback)
+        | where ProcessCommandLine has_any ("Set-MpPreference", "Add-MpPreference")
+            and ProcessCommandLine has_any ("DisableRealtimeMonitoring", "DisableBehaviorMonitoring", "ExclusionPath", "ExclusionProcess")
+        | project TamperTime = Timestamp, DeviceId, TamperSource = "TamperCommand", Detail = ProcessCommandLine);
+SuspiciousDrivers
+| join kind=inner TamperSignals on DeviceId
+| where TamperTime between (DriverTime .. (DriverTime + window))
+| project DriverTime, TamperTime, DeviceName, DriverFile, DriverPath, DriverSHA256, TamperSource, Detail
+| order by DriverTime desc
